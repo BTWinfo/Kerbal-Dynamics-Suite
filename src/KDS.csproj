@@ -1,0 +1,108 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- KSP 1.12.x = Unity 2019.4 / Mono (.NET 4.x profili) -->
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <OutputType>Library</OutputType>
+    <AssemblyName>KerbalDynamicsSuite</AssemblyName>
+    <RootNamespace>BTWinfo.KDS</RootNamespace>
+    <Product>Kerbal Dynamics Suite (KDS)</Product>
+    <Company>BTWinfo</Company>
+    <Authors>BTWinfo</Authors>
+    <Copyright>Copyright (c) BTWinfo</Copyright>
+    <Version>0.1.0</Version>
+    <Nullable>disable</Nullable>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <NoWarn>$(NoWarn);CS0618;CS1591</NoWarn>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist\**</DefaultItemExcludes>
+
+    <!-- KSP yolu. Farkliysa: dotnet build -c Release -p:KspRoot="D:\KSP" -->
+    <KspRoot Condition="'$(KspRoot)' == ''">C:\Games\Kerbal Space Program</KspRoot>
+    <ManagedDir>$(KspRoot)\KSP_x64_Data\Managed</ManagedDir>
+    <ModInstallDir>$(KspRoot)\GameData\KDS</ModInstallDir>
+  </PropertyGroup>
+
+  <!-- Tam Visual Studio / Developer Pack olmadan net472 derlemek icin referans assembly paketi -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- KSP + Unity referanslari (kopyalanmaz) -->
+  <ItemGroup>
+    <KspRef Include="$(ManagedDir)\Assembly-CSharp.dll" />
+    <KspRef Include="$(ManagedDir)\Assembly-CSharp-firstpass.dll" />
+    <KspRef Include="$(ManagedDir)\UnityEngine*.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="@(KspRef)">
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckKspPath" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(ManagedDir)\Assembly-CSharp.dll')"
+           Text="KSP Managed klasoru bulunamadi: $(ManagedDir) . KspRoot yolunu -p:KspRoot=... ile verin." />
+  </Target>
+
+  <!-- Varsayilan settings.cfg projede yoksa otomatik uretir (elle dosya olusturmaya gerek yok) -->
+  <Target Name="EnsureDefaultConfig" BeforeTargets="InstallToGameData;PackageRelease">
+    <MakeDir Directories="GameData\KDS\PluginData" />
+    <ItemGroup Condition="!Exists('GameData\KDS\PluginData\settings.cfg')">
+      <CfgLine Include="// Kerbal Dynamics Suite (KDS) - by BTWinfo" />
+      <CfgLine Include="// Default settings. Edit in-game via the KDS window or here while KSP is closed." />
+      <CfgLine Include="gravityEnabled = True" />
+      <CfgLine Include="gravityStrength = 10" />
+      <CfgLine Include="windEnabled = True" />
+      <CfgLine Include="windSpeed = 8" />
+      <CfgLine Include="windHeading = 90" />
+      <CfgLine Include="turbulence = 1" />
+      <CfgLine Include="windForceScale = 1" />
+      <CfgLine Include="sloshEnabled = True" />
+      <CfgLine Include="sloshStrength = 1" />
+      <CfgLine Include="sloshDamping = 0.05" />
+      <CfgLine Include="useVesselAcceleration = False" />
+      <CfgLine Include="winX = 60" />
+      <CfgLine Include="winY = 80" />
+    </ItemGroup>
+    <WriteLinesToFile File="GameData\KDS\PluginData\settings.cfg" Lines="@(CfgLine)" Overwrite="true"
+                      Condition="!Exists('GameData\KDS\PluginData\settings.cfg')" />
+  </Target>
+
+  <!-- Build sonrasi: DLL'i GameData\KDS altina kopyala; varsayilan settings.cfg yoksa onu da koy (mevcut ayarlarin uzerine yazmaz) -->
+  <Target Name="InstallToGameData" AfterTargets="Build" Condition="Exists('$(KspRoot)')">
+    <MakeDir Directories="$(ModInstallDir);$(ModInstallDir)\PluginData" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModInstallDir)" />
+    <Copy SourceFiles="GameData\KDS\PluginData\settings.cfg" DestinationFolder="$(ModInstallDir)\PluginData"
+          Condition="Exists('GameData\KDS\PluginData\settings.cfg') And !Exists('$(ModInstallDir)\PluginData\settings.cfg')" />
+    <Message Importance="high" Text="Kuruldu -> $(ModInstallDir)\$(TargetFileName)" />
+  </Target>
+
+  <!-- Release derlemesinde dagitim zip'i uret: dist\KDS-<surum>.zip  (icinde GameData\KDS\...) -->
+  <Target Name="PackageRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <DistDir>$(MSBuildProjectDirectory)\dist</DistDir>
+      <StageDir>$(DistDir)\stage</StageDir>
+      <ZipFile>$(DistDir)\KDS-$(Version).zip</ZipFile>
+    </PropertyGroup>
+    <RemoveDir Directories="$(StageDir)" />
+    <MakeDir Directories="$(StageDir)\GameData\KDS\PluginData" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(StageDir)\GameData\KDS" />
+    <Copy SourceFiles="GameData\KDS\PluginData\settings.cfg" DestinationFolder="$(StageDir)\GameData\KDS\PluginData"
+          Condition="Exists('GameData\KDS\PluginData\settings.cfg')" />
+    <Copy SourceFiles="README.md" DestinationFolder="$(StageDir)\GameData\KDS" Condition="Exists('README.md')" />
+    <Delete Files="$(ZipFile)" />
+    <ZipDirectory SourceDirectory="$(StageDir)" DestinationFile="$(ZipFile)" />
+    <RemoveDir Directories="$(StageDir)" />
+    <Message Importance="high" Text="Paket -> $(ZipFile)" />
+  </Target>
+
+</Project>
